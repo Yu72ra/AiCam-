@@ -1,0 +1,1167 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    
+    <!-- PWA мета-теги для запуска на весь экран как нативное приложение -->
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Nano Banana">
+    <meta name="theme-color" content="#0A0A0C">
+    
+    <!-- Встроенная SVG-иконка для рабочего стола смартфона -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23141418'/%3E%3Ccircle cx='256' cy='256' r='160' fill='none' stroke='%23FACC15' stroke-width='28'/%3E%3Ccircle cx='256' cy='256' r='96' fill='%23FACC15'/%3E%3Ccircle cx='356' cy='156' r='24' fill='%23FACC15'/%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23141418'/%3E%3Ccircle cx='256' cy='256' r='160' fill='none' stroke='%23FACC15' stroke-width='28'/%3E%3Ccircle cx='256' cy='256' r='96' fill='%23FACC15'/%3E%3Ccircle cx='356' cy='156' r='24' fill='%23FACC15'/%3E%3C/svg%3E">
+
+    <title>Nano Banana — AI Камера</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Иконки Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Шрифт Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        banana: {
+                            400: '#FACC15',
+                            500: '#EAB308',
+                            600: '#CA8A04',
+                        },
+                        darkbg: '#0A0A0C',
+                        surface: '#141418',
+                        surfaceLight: '#1E1E24',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            background-color: #0A0A0C;
+            color: #F3F4F6;
+            overscroll-behavior-y: contain;
+            -webkit-tap-highlight-color: transparent;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Скрытие полос прокрутки для лент пресетов и истории */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Анимация вспышки затвора */
+        @keyframes camera-flash {
+            0% { opacity: 0.95; }
+            100% { opacity: 0; }
+        }
+        .flash-effect {
+            animation: camera-flash 0.35s ease-out forwards;
+        }
+
+        /* Зеркальное отображение только для фронтальной камеры */
+        .mirror-video {
+            transform: scaleX(-1);
+        }
+
+        /* Ползунок сравнения */
+        .compare-handle {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between select-none overflow-x-hidden">
+
+    <!-- Контейнер всплывающих уведомлений -->
+    <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-11/12 max-w-md pointer-events-none"></div>
+
+    <!-- ВЕРХНЯЯ ПАНЕЛЬ УПРАВЛЕНИЯ (Header) -->
+    <header class="w-full bg-surface/90 backdrop-blur-md border-b border-white/10 px-3 sm:px-5 py-2.5 flex items-center justify-between sticky top-0 z-30">
+        <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-banana-500 to-amber-300 flex items-center justify-center text-black font-bold shadow-lg shadow-banana-500/20 shrink-0">
+                <i data-lucide="aperture" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
+                    Nano Banana
+                    <span class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-banana-400/20 text-banana-400 font-semibold">AI Cam</span>
+                </h1>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Переключатель Авто-AI -->
+            <button id="toggle-auto-enhance" onclick="toggleAutoEnhance()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-all border border-banana-400/40 bg-banana-400/15 text-banana-400" title="Автоматически улучшать снимок сразу после съемки">
+                <span id="auto-dot" class="w-2 h-2 rounded-full bg-banana-400 animate-pulse"></span>
+                <span>Авто-AI: <strong id="auto-status-text">ВКЛ</strong></span>
+            </button>
+
+            <!-- Загрузка фото из галереи -->
+            <label for="file-upload" class="cursor-pointer p-2 rounded-full bg-surfaceLight hover:bg-white/10 border border-white/10 text-gray-200 transition-colors" title="Загрузить фото из галереи">
+                <i data-lucide="image-plus" class="w-4 h-4 text-banana-400"></i>
+            </label>
+            <input id="file-upload" type="file" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
+
+            <!-- Кнопка настроек API-ключа (Шестеренка) -->
+            <button id="btn-settings" onclick="openSettingsModal()" class="relative p-2 rounded-full bg-surfaceLight hover:bg-white/10 border border-white/10 text-gray-200 transition-colors" title="Настройки API-ключа">
+                <i data-lucide="settings" class="w-4 h-4"></i>
+                <!-- Индикатор отсутствия ключа -->
+                <span id="key-warning-dot" class="hidden absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-red-500 border-2 border-surface"></span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ОСНОВНАЯ РАБОЧАЯ ОБЛАСТЬ -->
+    <main class="flex-1 flex flex-col lg:flex-row max-w-7xl w-full mx-auto p-3 sm:p-5 gap-4">
+        
+        <!-- КОЛОНКА ВИДОИСКАТЕЛЯ / СРАВНЕНИЯ -->
+        <div class="flex-1 flex flex-col gap-3">
+            
+            <!-- Окно камеры / результата -->
+            <div id="viewport-container" class="relative w-full aspect-[3/4] sm:aspect-[4/3] lg:aspect-[16/10] max-h-[68vh] bg-black rounded-2xl overflow-hidden border border-white/15 shadow-2xl flex items-center justify-center">
+                
+                <!-- Слой вспышки / подсветки экрана -->
+                <div id="flash-overlay" class="absolute inset-0 bg-white opacity-0 pointer-events-none z-30"></div>
+
+                <!-- 1. РЕЖИМ ЖИВОЙ КАМЕРЫ -->
+                <div id="camera-view" class="relative w-full h-full flex items-center justify-center bg-black">
+                    <video id="webcam-video" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                    
+                    <!-- Сетка композиции (правило третей) -->
+                    <div id="camera-grid" class="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3 opacity-30">
+                        <div class="border-r border-b border-white/40"></div>
+                        <div class="border-r border-b border-white/40"></div>
+                        <div class="border-b border-white/40"></div>
+                        <div class="border-r border-b border-white/40"></div>
+                        <div class="border-r border-b border-white/40"></div>
+                        <div class="border-b border-white/40"></div>
+                        <div class="border-r border-white/40"></div>
+                        <div class="border-r border-white/40"></div>
+                        <div></div>
+                    </div>
+
+                    <!-- Индикатор активной камеры -->
+                    <div id="camera-badge" class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-md border border-white/10 text-[11px] font-medium text-gray-200 pointer-events-none flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                        <span id="camera-mode-text">Основная камера</span>
+                    </div>
+
+                    <!-- Заглушка при ошибке доступа к камере -->
+                    <div id="camera-fallback" class="hidden absolute inset-0 bg-surface flex flex-col items-center justify-center p-6 text-center z-10">
+                        <div class="w-14 h-14 rounded-2xl bg-white/5 flex items-center justify-center mb-3 text-banana-400">
+                            <i data-lucide="camera-off" class="w-7 h-7"></i>
+                        </div>
+                        <h3 class="text-sm sm:text-base font-semibold text-white mb-1">Не удалось открыть камеру</h3>
+                        <p id="camera-error-msg" class="text-xs text-gray-400 max-w-sm mb-4">
+                            Разрешите доступ к камере в браузере (Chrome/Safari) по адресу HTTPS или загрузите фото из галереи.
+                        </p>
+                        <div class="flex flex-wrap justify-center gap-2.5">
+                            <button onclick="initCamera(true)" class="px-4 py-2.5 rounded-xl bg-surfaceLight hover:bg-white/15 border border-white/10 text-xs font-medium transition">
+                                Включить камеру
+                            </button>
+                            <label for="file-upload" class="cursor-pointer px-4 py-2.5 rounded-xl bg-banana-400 hover:bg-banana-500 text-black text-xs font-semibold transition flex items-center gap-1.5">
+                                <i data-lucide="image-plus" class="w-4 h-4"></i>
+                                Открыть из галереи
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. РЕЖИМ СРАВНЕНИЯ «ДО / ПОСЛЕ» -->
+                <div id="result-view" class="hidden relative w-full h-full bg-black select-none overflow-hidden">
+                    <!-- Нижний слой: Обработанное фото (ПОСЛЕ) -->
+                    <img id="img-after" src="" alt="После AI" class="w-full h-full object-contain pointer-events-none">
+                    
+                    <!-- Верхний слой: Оригинал (ДО) -->
+                    <div id="before-wrapper" class="absolute inset-0 w-full h-full overflow-hidden pointer-events-none" style="clip-path: inset(0 50% 0 0);">
+                        <img id="img-before" src="" alt="Оригинал" class="w-full h-full object-contain">
+                    </div>
+
+                    <!-- Бейджи До / После -->
+                    <div id="badge-before" class="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-md border border-white/15 text-[11px] font-medium text-gray-200 pointer-events-none transition-opacity">
+                        Оригинал
+                    </div>
+                    <div id="badge-after" class="absolute top-3 right-3 px-2.5 py-1 rounded-lg bg-banana-400/95 backdrop-blur-md text-[11px] font-bold text-black pointer-events-none flex items-center gap-1 shadow-lg transition-opacity">
+                        <i data-lucide="sparkles" class="w-3 h-3"></i>
+                        <span id="active-effect-label">AI Nano Banana</span>
+                    </div>
+
+                    <!-- Ползунок разделителя -->
+                    <div id="compare-divider" class="compare-handle absolute top-0 bottom-0 left-1/2 w-0.5 bg-white shadow-[0_0_12px_rgba(0,0,0,0.9)] cursor-ew-resize z-20 flex items-center justify-center" style="left: 50%;">
+                        <div class="w-9 h-9 -ml-[1px] rounded-full bg-white text-black shadow-xl flex items-center justify-center border-2 border-banana-400">
+                            <i data-lucide="chevrons-left-right" class="w-4 h-4"></i>
+                        </div>
+                    </div>
+
+                    <!-- Плавающая панель действий поверх снимка -->
+                    <div class="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 z-20 pointer-events-none">
+                        <button onclick="switchToCamera()" class="pointer-events-auto flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-black/80 hover:bg-black text-white backdrop-blur-md border border-white/15 text-xs font-medium transition shadow-lg">
+                            <i data-lucide="camera" class="w-4 h-4 text-banana-400"></i>
+                            <span>Камера</span>
+                        </button>
+
+                        <div class="flex items-center gap-2 pointer-events-auto">
+                            <!-- Удерживать для просмотра оригинала -->
+                            <button id="hold-original-btn" 
+                                onmousedown="showOriginalHold(true)" onmouseup="showOriginalHold(false)" onmouseleave="showOriginalHold(false)"
+                                ontouchstart="showOriginalHold(true)" ontouchend="showOriginalHold(false)"
+                                class="flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-black/80 hover:bg-black text-gray-200 backdrop-blur-md border border-white/15 text-xs font-medium transition shadow-lg active:bg-banana-400 active:text-black">
+                                <i data-lucide="eye" class="w-4 h-4"></i>
+                                <span class="hidden sm:inline">Оригинал</span>
+                            </button>
+
+                            <!-- Сохранить результат -->
+                            <button onclick="downloadResult()" class="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-banana-400 hover:bg-banana-500 text-black font-bold text-xs transition shadow-lg shadow-banana-500/20">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                <span>Сохранить</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. ИНДИКАТОР ЗАГРУЗКИ (AI Обработка) -->
+                <div id="loading-overlay" class="hidden absolute inset-0 bg-black/85 backdrop-blur-md z-40 flex flex-col items-center justify-center p-6 text-center">
+                    <div class="relative w-16 h-16 mb-4 flex items-center justify-center">
+                        <div class="absolute inset-0 rounded-full border-4 border-banana-400/20"></div>
+                        <div class="absolute inset-0 rounded-full border-4 border-t-banana-400 animate-spin"></div>
+                        <i data-lucide="sparkles" class="w-6 h-6 text-banana-400 animate-pulse"></i>
+                    </div>
+                    <h4 id="loading-title" class="text-sm sm:text-base font-bold text-white mb-1">Nano Banana улучшает снимок...</h4>
+                    <p class="text-xs text-gray-400 max-w-xs">Нейросеть работает над светом, деталями и выбранным стилем</p>
+                </div>
+            </div>
+
+            <!-- НИЖНЯЯ ПАНЕЛЬ ЗАТВОРА (В режиме камеры) -->
+            <div id="shutter-controls" class="bg-surface rounded-2xl border border-white/10 px-4 py-3 flex items-center justify-between">
+                <!-- Левая группа: Сетка и Вспышка экрана -->
+                <div class="flex items-center gap-2">
+                    <button onclick="toggleGrid()" id="btn-grid" class="p-3 rounded-xl bg-surfaceLight hover:bg-white/10 text-banana-400 border border-white/10 transition" title="Сетка композиции">
+                        <i data-lucide="grid-3x3" class="w-5 h-5"></i>
+                    </button>
+                    <button onclick="toggleScreenFlash()" id="btn-flash" class="p-3 rounded-xl bg-surfaceLight hover:bg-white/10 text-gray-400 border border-white/10 transition" title="Вспышка при съемке">
+                        <i data-lucide="zap-off" id="flash-icon" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <!-- Центральная кнопка: СПУСК ЗАТВОРА -->
+                <button onclick="capturePhoto()" id="btn-shutter" class="relative group flex items-center justify-center p-1.5 rounded-full border-2 border-white/80 hover:border-banana-400 transition-all active:scale-95" aria-label="Сделать снимок">
+                    <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-white group-hover:bg-banana-400 transition-colors flex items-center justify-center shadow-lg">
+                        <i data-lucide="camera" class="w-6 h-6 text-black"></i>
+                    </div>
+                </button>
+
+                <!-- Правая кнопка: Переключение основной / фронтальной камеры -->
+                <div class="flex items-center gap-2">
+                    <button onclick="switchCameraFacing()" class="p-3 rounded-xl bg-surfaceLight hover:bg-white/10 text-gray-200 border border-white/10 transition flex items-center gap-1.5" title="Переключить камеру (Основная / Фронтальная)">
+                        <i data-lucide="switch-camera" class="w-5 h-5 text-banana-400"></i>
+                        <span class="text-xs font-medium hidden sm:inline">Переключить</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ИСТОРИЯ СНИМКОВ В ТЕКУЩЕЙ СЕССИИ -->
+            <div id="history-section" class="hidden bg-surface rounded-2xl border border-white/10 p-3">
+                <div class="flex items-center justify-between mb-2 px-1">
+                    <span class="text-[11px] font-semibold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <i data-lucide="history" class="w-3.5 h-3.5"></i> Недавние кадры
+                    </span>
+                    <span id="history-count" class="text-[11px] text-gray-500">0</span>
+                </div>
+                <div id="history-list" class="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-0.5"></div>
+            </div>
+        </div>
+
+        <!-- ПРАВАЯ / НИЖНЯЯ ПАНЕЛЬ: ПРЕСЕТЫ И КАСТОМНЫЙ ПРОМПТ -->
+        <aside class="w-full lg:w-[390px] flex flex-col gap-3.5">
+            
+            <!-- Свободная подсказка (Промпт) -->
+            <div class="bg-surface rounded-2xl border border-white/10 p-3.5 shadow-xl">
+                <div class="flex items-center justify-between mb-2">
+                    <label for="custom-prompt" class="text-xs font-bold uppercase tracking-wider text-banana-400 flex items-center gap-1.5">
+                        <i data-lucide="wand-2" class="w-4 h-4"></i>
+                        Своя подсказка (Промпт)
+                    </label>
+                    <span class="text-[10px] text-gray-400">RU / EN</span>
+                </div>
+                
+                <div class="flex gap-2">
+                    <input id="custom-prompt" type="text" 
+                        placeholder="Например: Добавь неоновый свет и очки..."
+                        onkeydown="if(event.key==='Enter') applyCustomPrompt()"
+                        class="flex-1 bg-darkbg border border-white/15 focus:border-banana-400 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-white placeholder-gray-500 focus:outline-none transition">
+                    
+                    <button onclick="applyCustomPrompt()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-banana-400 to-amber-500 hover:from-banana-500 hover:to-amber-600 text-black font-bold text-xs transition flex items-center justify-center gap-1.5 shrink-0 shadow-lg shadow-banana-500/15 active:scale-95">
+                        <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        <span>Применить</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Горизонтальные / Сеточные наборы пресетов -->
+            <div class="bg-surface rounded-2xl border border-white/10 p-3.5 shadow-xl flex flex-col gap-3.5">
+                
+                <!-- Категория 1: Улучшение качества -->
+                <div>
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
+                        <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        Улучшение качества
+                    </h3>
+                    <div id="presets-enhance" class="flex lg:grid lg:grid-cols-2 gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+                </div>
+
+                <!-- Категория 2: Креативные эффекты -->
+                <div>
+                    <h3 class="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2 flex items-center gap-1.5">
+                        <i data-lucide="palette" class="w-3.5 h-3.5 text-purple-400"></i>
+                        Креативные стили
+                    </h3>
+                    <div id="presets-creative" class="flex lg:grid lg:grid-cols-2 gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+                </div>
+
+            </div>
+        </aside>
+    </main>
+
+    <!-- МОДАЛЬНОЕ ОКНО НАСТРОЕК (Ввод API-ключа и выбор модели) -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-surface border border-white/15 rounded-2xl max-w-md w-full p-5 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-xl bg-banana-400/20 text-banana-400 flex items-center justify-center">
+                        <i data-lucide="key-round" class="w-4 h-4"></i>
+                    </div>
+                    <h2 class="text-base font-bold text-white">Настройки AI-камеры</h2>
+                </div>
+                <button onclick="closeSettingsModal()" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label for="api-key-input" class="block text-xs font-semibold text-gray-300 mb-1.5">
+                        Ваш Gemini API Key
+                    </label>
+                    <div class="relative">
+                        <input id="api-key-input" type="password" placeholder="AIzaSy..." 
+                            class="w-full bg-darkbg border border-white/15 focus:border-banana-400 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none">
+                        <button type="button" onclick="toggleApiKeyVisibility()" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1">
+                            <i data-lucide="eye" id="key-eye-icon" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
+                        Ключ сохраняется локально в памяти вашего телефона и используется только для прямых запросов к Google Gemini. Получить бесплатный ключ можно в 
+                        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-banana-400 underline hover:text-banana-300 font-medium">Google AI Studio ↗</a>.
+                    </p>
+                </div>
+
+                <div>
+                    <label for="model-select" class="block text-xs font-semibold text-gray-300 mb-1.5">
+                        Модель нейросети
+                    </label>
+                    <select id="model-select" class="w-full bg-darkbg border border-white/15 focus:border-banana-400 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none">
+                        <option value="gemini-2.5-flash-image">Gemini 2.5 Flash Image (Рекомендуемая, быстрая)</option>
+                        <option value="gemini-3.1-flash-image-preview">Gemini 3.1 Flash Image Preview (Новейшая)</option>
+                    </select>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                    <button onclick="closeSettingsModal()" class="px-4 py-2.5 rounded-xl bg-surfaceLight hover:bg-white/10 text-xs font-medium text-gray-300 transition">
+                        Отмена
+                    </button>
+                    <button onclick="saveSettings()" class="px-5 py-2.5 rounded-xl bg-banana-400 hover:bg-banana-500 text-black font-bold text-xs transition shadow-lg shadow-banana-500/20">
+                        Сохранить ключ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Скрытый canvas для захвата и сжатия изображений -->
+    <canvas id="capture-canvas" class="hidden"></canvas>
+
+    <script>
+        // ==========================================
+        // СОСТОЯНИЕ ПРИЛОЖЕНИЯ И КОНФИГУРАЦИЯ
+        // ==========================================
+        const STORAGE_KEY_API = 'nano_banana_gemini_api_key';
+        const STORAGE_KEY_MODEL = 'nano_banana_gemini_model';
+
+        const state = {
+            apiKey: localStorage.getItem(STORAGE_KEY_API) || '',
+            model: localStorage.getItem(STORAGE_KEY_MODEL) || 'gemini-2.5-flash-image',
+            stream: null,
+            facingMode: 'environment', // По умолчанию запускаем ОСНОВНУЮ (заднюю) камеру
+            isMirrored: false,
+            showGrid: true,
+            screenFlash: false,
+            autoEnhance: true,
+            mode: 'camera', // 'camera' или 'result'
+            originalImageBase64: null,
+            originalDataUrl: null,
+            processedDataUrl: null,
+            activePresetId: 'auto-hdr',
+            isProcessing: false,
+            sliderPosition: 50,
+            history: []
+        };
+
+        // Набор пресетов
+        const PRESETS = [
+            // Улучшение
+            {
+                id: 'auto-hdr',
+                category: 'enhance',
+                name: 'Авто-улучшение HDR',
+                icon: 'sun',
+                color: 'text-amber-400',
+                prompt: 'Enhance this photograph to look like a professional DSLR camera shot. Improve dynamic range (HDR), balance exposure, enhance natural lighting, sharpen fine details, and optimize color grading while keeping the people and scene completely realistic and faithful to the original.'
+            },
+            {
+                id: 'studio-portrait',
+                category: 'enhance',
+                name: 'Студийный портрет',
+                icon: 'aperture',
+                color: 'text-sky-400',
+                prompt: 'Transform this photo into a professional studio portrait. Add soft, flattering studio key lighting, natural skin retouching preserving texture, and create a creamy shallow depth-of-field background blur (bokeh) as if shot on an 85mm f/1.4 lens.'
+            },
+            {
+                id: 'night-mode',
+                category: 'enhance',
+                name: 'Ночной режим',
+                icon: 'moon',
+                color: 'text-indigo-400',
+                prompt: 'Apply advanced night mode photography enhancement. Brighten dark shadows cleanly without digital noise, recover highlights, enhance clarity and natural colors in low-light areas, making the image crisp and well-lit.'
+            },
+            {
+                id: 'upscale-crisp',
+                category: 'enhance',
+                name: 'Ретушь и четкость',
+                icon: 'sparkles',
+                color: 'text-emerald-400',
+                prompt: 'Restore and upscale image clarity. Remove blur, camera grain, and compression artifacts. Enhance textures, eyes, hair, and fine details with ultra-high definition photorealistic precision.'
+            },
+
+            // Креативные стили
+            {
+                id: 'cyberpunk',
+                category: 'creative',
+                name: 'Киберпанк / Неон',
+                icon: 'zap',
+                color: 'text-fuchsia-400',
+                prompt: 'Restyle this photo into a cinematic cyberpunk aesthetic. Add vibrant neon cyan, magenta, and electric blue rim lighting, subtle futuristic atmosphere, glowing reflections, and dramatic high-contrast night city mood while preserving the subject identity.'
+            },
+            {
+                id: 'anime',
+                category: 'creative',
+                name: 'Аниме / Иллюстрация',
+                icon: 'tv',
+                color: 'text-pink-400',
+                prompt: 'Transform this image into a high-budget modern Japanese anime movie illustration (Makoto Shinkai style). Expressive lighting, rich cel-shaded colors, detailed background art, and clean linework while keeping the exact pose and composition.'
+            },
+            {
+                id: 'vintage-90s',
+                category: 'creative',
+                name: 'Пленка 90-х',
+                icon: 'film',
+                color: 'text-orange-400',
+                prompt: 'Apply an authentic 1990s analog 35mm film camera look (Kodak Portra 400). Add warm nostalgic tones, subtle natural film grain, soft halation around highlights, and classic vintage color grading.'
+            },
+            {
+                id: 'pixar-3d',
+                category: 'creative',
+                name: '3D-мультфильм',
+                icon: 'box',
+                color: 'text-cyan-400',
+                prompt: 'Reimagine the subjects and scene as a charming, high-end 3D animated movie character render (Pixar/Disney style). Smooth stylized textures, expressive features, soft global illumination, and vibrant cinematic lighting.'
+            },
+            {
+                id: 'oil-painting',
+                category: 'creative',
+                name: 'Картина маслом',
+                icon: 'brush',
+                color: 'text-yellow-400',
+                prompt: 'Transform this photograph into an expressive classical oil painting on canvas. Visible rich brushstrokes, impasto texture, warm gallery lighting, and artistic color harmony.'
+            },
+            {
+                id: 'bw-noir',
+                category: 'creative',
+                name: 'Ч/Б Кино-нуар',
+                icon: 'contrast',
+                color: 'text-gray-300',
+                prompt: 'Convert into a dramatic black and white fine-art Leica monochrome photograph. Deep rich blacks, luminous silver highlights, high micro-contrast, and timeless cinematic mood.'
+            }
+        ];
+
+        // ==========================================
+        // ИНИЦИАЛИЗАЦИЯ ПРИ ЗАГРУЗКЕ
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            updateKeyStatusIndicator();
+            renderPresets();
+            initCamera();
+            initComparisonSlider();
+        });
+
+        // Проверка наличия API-ключа для индикатора на шестеренке
+        function updateKeyStatusIndicator() {
+            const dot = document.getElementById('key-warning-dot');
+            if (!state.apiKey) {
+                dot.classList.remove('hidden');
+            } else {
+                dot.classList.add('hidden');
+            }
+        }
+
+        // Модальное окно настроек
+        function openSettingsModal() {
+            document.getElementById('api-key-input').value = state.apiKey;
+            document.getElementById('model-select').value = state.model;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settings-modal').classList.add('hidden');
+        }
+
+        function toggleApiKeyVisibility() {
+            const input = document.getElementById('api-key-input');
+            const icon = document.getElementById('key-eye-icon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.setAttribute('data-lucide', 'eye-off');
+            } else {
+                input.type = 'password';
+                icon.setAttribute('data-lucide', 'eye');
+            }
+            lucide.createIcons();
+        }
+
+        function saveSettings() {
+            const keyVal = document.getElementById('api-key-input').value.trim();
+            const modelVal = document.getElementById('model-select').value;
+
+            state.apiKey = keyVal;
+            state.model = modelVal;
+
+            localStorage.setItem(STORAGE_KEY_API, keyVal);
+            localStorage.setItem(STORAGE_KEY_MODEL, modelVal);
+
+            updateKeyStatusIndicator();
+            closeSettingsModal();
+            showToast(keyVal ? 'API-ключ сохранен в памяти устройства!' : 'API-ключ очищен', keyVal ? 'success' : 'info');
+        }
+
+        // Рендер кнопок пресетов
+        function renderPresets() {
+            const enhanceContainer = document.getElementById('presets-enhance');
+            const creativeContainer = document.getElementById('presets-creative');
+
+            enhanceContainer.innerHTML = '';
+            creativeContainer.innerHTML = '';
+
+            PRESETS.forEach(preset => {
+                const isSelected = state.activePresetId === preset.id;
+                const btn = document.createElement('button');
+                btn.id = `preset-btn-${preset.id}`;
+                btn.onclick = () => handlePresetClick(preset);
+                btn.className = `flex items-center gap-2 p-2.5 rounded-xl border text-left transition-all active:scale-95 shrink-0 min-w-[148px] lg:min-w-0 ${
+                    isSelected 
+                    ? 'bg-banana-400/15 border-banana-400 text-white shadow-md shadow-banana-500/10' 
+                    : 'bg-darkbg hover:bg-surfaceLight border-white/10 text-gray-300'
+                }`;
+
+                btn.innerHTML = `
+                    <div class="w-7 h-7 rounded-lg bg-white/5 flex items-center justify-center shrink-0 ${preset.color}">
+                        <i data-lucide="${preset.icon}" class="w-4 h-4"></i>
+                    </div>
+                    <span class="text-xs font-medium leading-tight">${preset.name}</span>
+                `;
+
+                if (preset.category === 'enhance') {
+                    enhanceContainer.appendChild(btn);
+                } else {
+                    creativeContainer.appendChild(btn);
+                }
+            });
+
+            lucide.createIcons();
+        }
+
+        function updateActivePresetUI(presetId) {
+            state.activePresetId = presetId;
+            PRESETS.forEach(p => {
+                const btn = document.getElementById(`preset-btn-${p.id}`);
+                if (!btn) return;
+                const base = 'flex items-center gap-2 p-2.5 rounded-xl border text-left transition-all active:scale-95 shrink-0 min-w-[148px] lg:min-w-0';
+                if (p.id === presetId) {
+                    btn.className = `${base} bg-banana-400/15 border-banana-400 text-white shadow-md shadow-banana-500/10`;
+                } else {
+                    btn.className = `${base} bg-darkbg hover:bg-surfaceLight border-white/10 text-gray-300`;
+                }
+            });
+        }
+
+        // ==========================================
+        // УПРАВЛЕНИЕ КАМЕРОЙ (ОСНОВНАЯ / ФРОНТАЛЬНАЯ)
+        // ==========================================
+        async function initCamera(isManualRetry = false) {
+            const video = document.getElementById('webcam-video');
+            const fallback = document.getElementById('camera-fallback');
+            const errorMsg = document.getElementById('camera-error-msg');
+            const modeText = document.getElementById('camera-mode-text');
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                video.classList.add('hidden');
+                fallback.classList.remove('hidden');
+                errorMsg.textContent = 'Браузер блокирует камеру (откройте страницу по HTTPS или в Google Chrome).';
+                return;
+            }
+
+            // Останавливаем старый видеопоток перед переключением
+            if (state.stream) {
+                state.stream.getTracks().forEach(track => track.stop());
+                state.stream = null;
+            }
+
+            try {
+                // Используем ideal вместо exact, чтобы избежать OverconstrainedError на устройствах с одной камерой
+                const constraints = {
+                    video: {
+                        facingMode: { ideal: state.facingMode },
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    },
+                    audio: false
+                };
+
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                state.stream = stream;
+                video.srcObject = stream;
+                
+                // Явно запускаем воспроизведение (важно для мобильного Safari/Chrome)
+                await video.play();
+
+                fallback.classList.add('hidden');
+                video.classList.remove('hidden');
+
+                // Определяем реальную активную камеру
+                const track = stream.getVideoTracks()[0];
+                const settings = track.getSettings ? track.getSettings() : {};
+                const actualFacing = settings.facingMode || state.facingMode;
+
+                state.isMirrored = (actualFacing === 'user');
+                video.classList.toggle('mirror-video', state.isMirrored);
+                modeText.textContent = actualFacing === 'user' ? 'Фронтальная камера' : 'Основная камера';
+
+            } catch (err) {
+                console.warn('Ошибка первичного запуска камеры:', err);
+                // Фолбэк: пробуем открыть любую доступную камеру без ограничений
+                try {
+                    const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    state.stream = fallbackStream;
+                    video.srcObject = fallbackStream;
+                    await video.play();
+
+                    fallback.classList.add('hidden');
+                    video.classList.remove('hidden');
+                    state.isMirrored = false;
+                    video.classList.remove('mirror-video');
+                    modeText.textContent = 'Камера устройства';
+                } catch (fallbackErr) {
+                    console.error('Камера полностью недоступна:', fallbackErr);
+                    video.classList.add('hidden');
+                    fallback.classList.remove('hidden');
+                    if (window.location.protocol === 'file:') {
+                        errorMsg.textContent = 'Локальные файлы (file://) не имеют доступа к камере на смартфоне. Разместите файл на HTTPS-хостинге (например, Tiiny Host) или загрузите фото из галереи.';
+                    } else if (isManualRetry) {
+                        showToast('Доступ к камере запрещен в настройках браузера', 'error');
+                    }
+                }
+            }
+        }
+
+        function switchCameraFacing() {
+            state.facingMode = state.facingMode === 'environment' ? 'user' : 'environment';
+            initCamera();
+        }
+
+        function toggleGrid() {
+            state.showGrid = !state.showGrid;
+            const grid = document.getElementById('camera-grid');
+            const btn = document.getElementById('btn-grid');
+            grid.classList.toggle('hidden', !state.showGrid);
+            btn.classList.toggle('text-banana-400', state.showGrid);
+            btn.classList.toggle('text-gray-400', !state.showGrid);
+        }
+
+        function toggleScreenFlash() {
+            state.screenFlash = !state.screenFlash;
+            const btn = document.getElementById('btn-flash');
+            const icon = document.getElementById('flash-icon');
+            if (state.screenFlash) {
+                btn.classList.add('text-banana-400');
+                btn.classList.remove('text-gray-400');
+                icon.setAttribute('data-lucide', 'zap');
+                showToast('Вспышка экрана включена', 'info');
+            } else {
+                btn.classList.remove('text-banana-400');
+                btn.classList.add('text-gray-400');
+                icon.setAttribute('data-lucide', 'zap-off');
+            }
+            lucide.createIcons();
+        }
+
+        function toggleAutoEnhance() {
+            state.autoEnhance = !state.autoEnhance;
+            const btn = document.getElementById('toggle-auto-enhance');
+            const dot = document.getElementById('auto-dot');
+            const text = document.getElementById('auto-status-text');
+
+            if (state.autoEnhance) {
+                btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-all border border-banana-400/40 bg-banana-400/15 text-banana-400';
+                dot.className = 'w-2 h-2 rounded-full bg-banana-400 animate-pulse';
+                text.textContent = 'ВКЛ';
+            } else {
+                btn.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium transition-all border border-white/15 bg-surfaceLight text-gray-400';
+                dot.className = 'w-2 h-2 rounded-full bg-gray-500';
+                text.textContent = 'ВЫКЛ';
+            }
+        }
+
+        // ==========================================
+        // СЪЕМКА И ЗАГРУЗКА ИЗ ГАЛЕРЕИ
+        // ==========================================
+        function capturePhoto() {
+            const video = document.getElementById('webcam-video');
+            if (!state.stream || video.readyState < 2) {
+                showToast('Камера не запущена. Нажмите «Включить камеру» или выберите фото из галереи.', 'error');
+                return;
+            }
+
+            // Анимация вспышки
+            const flash = document.getElementById('flash-overlay');
+            flash.classList.remove('flash-effect');
+            void flash.offsetWidth;
+            flash.classList.add('flash-effect');
+
+            const canvas = document.getElementById('capture-canvas');
+            const width = video.videoWidth;
+            const height = video.videoHeight;
+
+            // Оптимизация разрешения до 1280px по длинной стороне для быстрой отправки в AI
+            const maxDim = 1280;
+            let targetW = width;
+            let targetH = height;
+            if (width > maxDim || height > maxDim) {
+                if (width > height) {
+                    targetW = maxDim;
+                    targetH = Math.round((height / width) * maxDim);
+                } else {
+                    targetH = maxDim;
+                    targetW = Math.round((width / height) * maxDim);
+                }
+            }
+
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+
+            if (state.isMirrored) {
+                ctx.translate(targetW, 0);
+                ctx.scale(-1, 1);
+            }
+            ctx.drawImage(video, 0, 0, targetW, targetH);
+
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+            setNewOriginalImage(dataUrl);
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (!file.type.startsWith('image/')) {
+                showToast('Выберите файл изображения', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.getElementById('capture-canvas');
+                    const maxDim = 1280;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) {
+                            h = Math.round((h / w) * maxDim);
+                            w = maxDim;
+                        } else {
+                            w = Math.round((w / h) * maxDim);
+                            h = maxDim;
+                        }
+                    }
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    setNewOriginalImage(canvas.toDataURL('image/jpeg', 0.92));
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+            event.target.value = '';
+        }
+
+        function setNewOriginalImage(dataUrl) {
+            state.originalDataUrl = dataUrl;
+            state.originalImageBase64 = dataUrl.split(',')[1];
+            state.processedDataUrl = dataUrl;
+
+            switchToResultView();
+            updateComparisonImages(dataUrl, dataUrl, 'Оригинал');
+            setSliderPosition(50);
+
+            if (state.autoEnhance) {
+                const defaultPreset = PRESETS.find(p => p.id === state.activePresetId) || PRESETS[0];
+                processImageWithGemini(defaultPreset.prompt, defaultPreset.name);
+            } else {
+                showToast('Снимок готов! Выберите эффект или введите промпт.', 'info');
+            }
+        }
+
+        function switchToResultView() {
+            state.mode = 'result';
+            document.getElementById('camera-view').classList.add('hidden');
+            document.getElementById('shutter-controls').classList.add('hidden');
+            document.getElementById('result-view').classList.remove('hidden');
+        }
+
+        function switchToCamera() {
+            state.mode = 'camera';
+            document.getElementById('result-view').classList.add('hidden');
+            document.getElementById('camera-view').classList.remove('hidden');
+            document.getElementById('shutter-controls').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // ОБРАБОТКА ЧЕРЕЗ GEMINI REST API
+        // ==========================================
+        function handlePresetClick(preset) {
+            updateActivePresetUI(preset.id);
+
+            if (state.mode === 'camera') {
+                if (state.stream) {
+                    const prevAuto = state.autoEnhance;
+                    state.autoEnhance = false;
+                    capturePhoto();
+                    state.autoEnhance = prevAuto;
+                    processImageWithGemini(preset.prompt, preset.name);
+                } else {
+                    showToast('Сначала сделайте кадр или загрузите фото из галереи', 'error');
+                }
+                return;
+            }
+
+            processImageWithGemini(preset.prompt, preset.name);
+        }
+
+        function applyCustomPrompt() {
+            const input = document.getElementById('custom-prompt');
+            const userPrompt = input.value.trim();
+
+            if (!userPrompt) {
+                showToast('Введите текстовую подсказку для нейросети', 'error');
+                input.focus();
+                return;
+            }
+
+            updateActivePresetUI(null);
+
+            if (state.mode === 'camera') {
+                if (state.stream) {
+                    const prevAuto = state.autoEnhance;
+                    state.autoEnhance = false;
+                    capturePhoto();
+                    state.autoEnhance = prevAuto;
+                    processImageWithGemini(userPrompt, 'Свой промпт');
+                } else {
+                    showToast('Сначала сделайте кадр или загрузите фото из галереи', 'error');
+                }
+                return;
+            }
+
+            processImageWithGemini(userPrompt, 'Свой промпт');
+        }
+
+        async function processImageWithGemini(promptText, effectLabel) {
+            if (state.isProcessing) return;
+            if (!state.originalImageBase64) return;
+
+            // Проверяем наличие API-ключа перед запросом
+            if (!state.apiKey) {
+                showToast('Введите ваш Gemini API Key для запуска нейросети', 'info');
+                openSettingsModal();
+                return;
+            }
+
+            state.isProcessing = true;
+            setLoadingState(true, effectLabel);
+
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${state.model}:generateContent?key=${encodeURIComponent(state.apiKey)}`;
+
+            const payload = {
+                contents: [{
+                    role: "user",
+                    parts: [
+                        { text: promptText },
+                        {
+                            inlineData: {
+                                mimeType: "image/jpeg",
+                                data: state.originalImageBase64
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseModalities: ["TEXT", "IMAGE"]
+                }
+            };
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+
+                if (!response.ok) {
+                    const apiErr = result?.error?.message || `Ошибка сервера (${response.status})`;
+                    if (response.status === 400 || response.status === 403) {
+                        showToast('Неверный API-ключ или нет доступа к модели. Проверьте настройки.', 'error');
+                        openSettingsModal();
+                    } else {
+                        showToast(apiErr, 'error');
+                    }
+                    return;
+                }
+
+                const parts = result?.candidates?.[0]?.content?.parts || [];
+                const imagePart = parts.find(p => p.inlineData && p.inlineData.data);
+
+                if (imagePart) {
+                    const mime = imagePart.inlineData.mimeType || 'image/png';
+                    const newDataUrl = `data:${mime};base64,${imagePart.inlineData.data}`;
+                    state.processedDataUrl = newDataUrl;
+
+                    updateComparisonImages(state.originalDataUrl, newDataUrl, effectLabel);
+                    setSliderPosition(50);
+                    addToHistory(state.originalDataUrl, newDataUrl, effectLabel);
+                    showToast(`Готово: ${effectLabel}`, 'success');
+                } else {
+                    const textPart = parts.find(p => p.text);
+                    showToast(textPart ? textPart.text : 'Нейросеть не вернула изображение. Попробуйте другой запрос.', 'error');
+                }
+            } catch (error) {
+                console.error('Ошибка сети:', error);
+                showToast('Ошибка соединения с сервером Google AI. Проверьте интернет.', 'error');
+            } finally {
+                state.isProcessing = false;
+                setLoadingState(false);
+            }
+        }
+
+        function setLoadingState(isLoading, effectLabel = '') {
+            const overlay = document.getElementById('loading-overlay');
+            const title = document.getElementById('loading-title');
+            if (isLoading) {
+                title.textContent = `Применяем: ${effectLabel}...`;
+                overlay.classList.remove('hidden');
+            } else {
+                overlay.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // СЛАЙДЕР СРАВНЕНИЯ «ДО / ПОСЛЕ»
+        // ==========================================
+        function updateComparisonImages(beforeUrl, afterUrl, label) {
+            document.getElementById('img-before').src = beforeUrl;
+            document.getElementById('img-after').src = afterUrl;
+            document.getElementById('active-effect-label').textContent = label;
+        }
+
+        function initComparisonSlider() {
+            const container = document.getElementById('result-view');
+            let isDragging = false;
+
+            const updatePosition = (clientX) => {
+                const rect = container.getBoundingClientRect();
+                let x = clientX - rect.left;
+                let percentage = (x / rect.width) * 100;
+                percentage = Math.max(0, Math.min(100, percentage));
+                setSliderPosition(percentage);
+            };
+
+            container.addEventListener('mousedown', (e) => {
+                if (e.target.closest('button')) return;
+                isDragging = true;
+                updatePosition(e.clientX);
+            });
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                updatePosition(e.clientX);
+            });
+            window.addEventListener('mouseup', () => isDragging = false);
+
+            container.addEventListener('touchstart', (e) => {
+                if (e.target.closest('button')) return;
+                isDragging = true;
+                updatePosition(e.touches[0].clientX);
+            }, { passive: true });
+            window.addEventListener('touchmove', (e) => {
+                if (!isDragging) return;
+                updatePosition(e.touches[0].clientX);
+            }, { passive: true });
+            window.addEventListener('touchend', () => isDragging = false);
+        }
+
+        function setSliderPosition(percentage) {
+            state.sliderPosition = percentage;
+            const beforeWrapper = document.getElementById('before-wrapper');
+            const divider = document.getElementById('compare-divider');
+            const badgeBefore = document.getElementById('badge-before');
+            const badgeAfter = document.getElementById('badge-after');
+
+            beforeWrapper.style.clipPath = `inset(0 ${100 - percentage}% 0 0)`;
+            divider.style.left = `${percentage}%`;
+
+            badgeBefore.style.opacity = percentage < 12 ? '0' : '1';
+            badgeAfter.style.opacity = percentage > 88 ? '0' : '1';
+        }
+
+        let savedSliderPos = 50;
+        function showOriginalHold(isHolding) {
+            if (isHolding) {
+                savedSliderPos = state.sliderPosition;
+                setSliderPosition(100);
+            } else {
+                setSliderPosition(savedSliderPos);
+            }
+        }
+
+        // ==========================================
+        // ИСТОРИЯ КАДРОВ И СКАЧИВАНИЕ
+        // ==========================================
+        function addToHistory(originalUrl, processedUrl, label) {
+            state.history.unshift({ id: Date.now(), originalUrl, processedUrl, label });
+            if (state.history.length > 10) state.history.pop();
+            renderHistory();
+        }
+
+        function renderHistory() {
+            const section = document.getElementById('history-section');
+            const list = document.getElementById('history-list');
+            const count = document.getElementById('history-count');
+
+            if (state.history.length === 0) {
+                section.classList.add('hidden');
+                return;
+            }
+
+            section.classList.remove('hidden');
+            count.textContent = `${state.history.length} шт.`;
+            list.innerHTML = '';
+
+            state.history.forEach(item => {
+                const thumb = document.createElement('button');
+                thumb.onclick = () => {
+                    state.originalDataUrl = item.originalUrl;
+                    state.originalImageBase64 = item.originalUrl.split(',')[1];
+                    state.processedDataUrl = item.processedUrl;
+                    switchToResultView();
+                    updateComparisonImages(item.originalUrl, item.processedUrl, item.label);
+                    setSliderPosition(50);
+                };
+                thumb.className = 'relative w-14 h-14 rounded-xl overflow-hidden border border-white/15 hover:border-banana-400 shrink-0 transition';
+                thumb.innerHTML = `
+                    <img src="${item.processedUrl}" class="w-full h-full object-cover">
+                    <div class="absolute inset-x-0 bottom-0 bg-black/75 text-[9px] text-white truncate px-1 py-0.5">
+                        ${item.label}
+                    </div>
+                `;
+                list.appendChild(thumb);
+            });
+        }
+
+        function downloadResult() {
+            if (!state.processedDataUrl) return;
+            const link = document.createElement('a');
+            link.href = state.processedDataUrl;
+            const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            link.download = `nano-banana-${timestamp}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            showToast('Фото сохранено в Загрузки!', 'success');
+        }
+
+        // ==========================================
+        // ВСПЛЫВАЮЩИЕ УВЕДОМЛЕНИЯ (TOASTS)
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            let icon = 'info';
+            let borderClass = 'border-white/15';
+            let iconColor = 'text-banana-400';
+
+            if (type === 'success') {
+                icon = 'check-circle-2';
+                borderClass = 'border-emerald-500/40';
+                iconColor = 'text-emerald-400';
+            } else if (type === 'error') {
+                icon = 'alert-circle';
+                borderClass = 'border-red-500/40';
+                iconColor = 'text-red-400';
+            }
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl bg-surface/95 backdrop-blur-md border ${borderClass} shadow-2xl text-xs font-medium text-white transition-all duration-300`;
+            toast.innerHTML = `
+                <i data-lucide="${icon}" class="w-4 h-4 ${iconColor} shrink-0"></i>
+                <span class="leading-snug">${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
